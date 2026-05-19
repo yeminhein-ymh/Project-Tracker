@@ -1,0 +1,550 @@
+from __future__ import annotations
+
+import json
+from copy import deepcopy
+from datetime import date
+from pathlib import Path
+from uuid import uuid4
+
+import pandas as pd
+import streamlit as st
+
+
+DATA_PATH = Path(__file__).with_name("project_data.json")
+PROJECT_STATUSES = ["On track", "At risk", "Blocked", "Completed", "Planning"]
+TASK_STATUSES = ["Done", "In progress", "At risk", "Blocked", "Planned", "Not started"]
+PRIORITIES = ["High", "Medium", "Low"]
+
+
+def default_project() -> dict:
+    return {
+        "id": f"project-{uuid4().hex[:8]}",
+        "project_code": "",
+        "name": "New Project",
+        "client": "",
+        "project_type": "",
+        "location": "",
+        "owner": "",
+        "status": "Planning",
+        "due": str(date.today()),
+        "priority": "Medium",
+        "budget_m": 0.0,
+        "committed_m": 0.0,
+        "forecast_m": 0.0,
+        "overview": "",
+        "tasks": [],
+        "major_tasks": [],
+    }
+
+
+def seed_data() -> list[dict]:
+    return [
+        {
+            "id": "denka",
+            "project_code": "25010",
+            "name": "25010 Denka Tuas South",
+            "client": "Denka Singapore",
+            "project_type": "Chemical Plant",
+            "location": "Tuas South",
+            "owner": "Ye Min Hein",
+            "status": "On track",
+            "due": "2026-08-28",
+            "priority": "High",
+            "budget_m": 24.5,
+            "committed_m": 16.8,
+            "forecast_m": 22.7,
+            "overview": "Engineering, procurement, installation, and handover tracking for the Denka Tuas South package.",
+            "tasks": [
+                {"task": "Project kickoff and baseline schedule", "owner": "PM", "due": "2026-05-24", "status": "Done", "completion": 100, "notes": ""},
+                {"task": "Material submittal approval", "owner": "Design", "due": "2026-06-07", "status": "In progress", "completion": 70, "notes": "Client review"},
+                {"task": "Procurement release", "owner": "Procurement", "due": "2026-06-18", "status": "In progress", "completion": 52, "notes": ""},
+                {"task": "Site access and permit coordination", "owner": "Site", "due": "2026-06-21", "status": "At risk", "completion": 38, "notes": "Permit window"},
+            ],
+            "major_tasks": [
+                {"major_task": "Engineering design package", "owner": "Design", "next_due": "2026-06-14", "status": "In progress", "blocker": "Client drawing markups", "completion": 68},
+                {"major_task": "Procurement and fabrication", "owner": "Procurement", "next_due": "2026-07-03", "status": "In progress", "blocker": "Vendor lead time", "completion": 49},
+                {"major_task": "Site installation", "owner": "Site", "next_due": "2026-08-10", "status": "Planned", "blocker": "Permit window", "completion": 28},
+                {"major_task": "Commissioning and handover", "owner": "QA/QC", "next_due": "2026-08-28", "status": "Not started", "blocker": "None", "completion": 8},
+            ],
+        },
+        {
+            "id": "singport",
+            "project_code": "24038",
+            "name": "24038 SingPort Retrofit",
+            "client": "SingPort Operations",
+            "project_type": "Retrofit",
+            "location": "Pasir Panjang",
+            "owner": "Alicia Tan",
+            "status": "At risk",
+            "due": "2026-07-12",
+            "priority": "Medium",
+            "budget_m": 18.2,
+            "committed_m": 12.1,
+            "forecast_m": 19.4,
+            "overview": "Retrofit workstream for operational facilities with live-site access constraints and phased commissioning.",
+            "tasks": [
+                {"task": "Existing condition survey", "owner": "Site", "due": "2026-05-22", "status": "Done", "completion": 100, "notes": ""},
+                {"task": "Shutdown method statement", "owner": "PM", "due": "2026-05-31", "status": "At risk", "completion": 44, "notes": "Operations review"},
+                {"task": "Panel delivery", "owner": "Procurement", "due": "2026-06-10", "status": "Blocked", "completion": 30, "notes": "Supplier confirmation"},
+            ],
+            "major_tasks": [
+                {"major_task": "Survey and design validation", "owner": "Site", "next_due": "2026-05-29", "status": "In progress", "blocker": "None", "completion": 82},
+                {"major_task": "Procurement", "owner": "Procurement", "next_due": "2026-06-10", "status": "Blocked", "blocker": "Supplier confirmation", "completion": 30},
+                {"major_task": "Installation", "owner": "Site", "next_due": "2026-07-01", "status": "Planned", "blocker": "Shutdown approval", "completion": 14},
+            ],
+        },
+    ]
+
+
+def load_projects() -> list[dict]:
+    if not DATA_PATH.exists():
+        save_projects(seed_data())
+    with DATA_PATH.open("r", encoding="utf-8") as file:
+        return json.load(file)
+
+
+def save_projects(projects: list[dict]) -> None:
+    with DATA_PATH.open("w", encoding="utf-8") as file:
+        json.dump(projects, file, indent=2)
+
+
+def ensure_state() -> None:
+    if "projects" not in st.session_state:
+        st.session_state.projects = load_projects()
+    if "selected_project_id" not in st.session_state and st.session_state.projects:
+        st.session_state.selected_project_id = st.session_state.projects[0]["id"]
+
+
+def project_progress(project: dict) -> int:
+    source = project.get("major_tasks") or project.get("tasks") or []
+    if not source:
+        return 0
+    return round(sum(int(item.get("completion", 0) or 0) for item in source) / len(source))
+
+
+def money(value: float) -> str:
+    return f"S$ {float(value or 0):,.1f}M"
+
+
+def as_date(value: str) -> date:
+    try:
+        return date.fromisoformat(value)
+    except (TypeError, ValueError):
+        return date.today()
+
+
+def clean_records(df: pd.DataFrame, columns: list[str]) -> list[dict]:
+    cleaned = df.fillna("").to_dict("records")
+    rows = []
+    for row in cleaned:
+        if not any(str(row.get(column, "")).strip() for column in columns):
+            continue
+        if "completion" in row:
+            row["completion"] = max(0, min(100, int(row.get("completion") or 0)))
+        rows.append(row)
+    return rows
+
+
+def find_project(project_id: str) -> dict:
+    return next(project for project in st.session_state.projects if project["id"] == project_id)
+
+
+def inject_styles() -> None:
+    st.markdown(
+        """
+        <style>
+        .stApp { background: #ffffff; }
+        [data-testid="stSidebar"] { background: #fbfbfa; border-right: 1px solid #e4e5e0; }
+        .block-container { max-width: 1500px; padding-top: 1.4rem; }
+        h1, h2, h3 { letter-spacing: 0; }
+        .muted { color: #767872; font-size: 0.88rem; }
+        .label { color: #767872; font-size: 0.72rem; font-weight: 750; text-transform: uppercase; }
+        .status-pill { display: inline-flex; min-height: 24px; align-items: center; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+        .on-track, .in-progress, .done, .completed { background: #dff2ed; color: #2b8a78; }
+        .at-risk, .planned, .planning { background: #fff0d6; color: #b7791f; }
+        .blocked { background: #f9e1e1; color: #b45353; }
+        .meta-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; margin: .75rem 0 1rem; }
+        .meta-item { border: 1px solid #e4e5e0; border-radius: 8px; padding: .75rem; background: #fff; }
+        .meta-item span { display: block; color: #767872; font-size: .78rem; }
+        .meta-item strong { display: block; margin-top: .18rem; font-size: .95rem; }
+        div[data-testid="stMetric"] { border: 1px solid #e4e5e0; border-radius: 8px; padding: .85rem .95rem; background: #fff; box-shadow: 0 12px 26px rgba(31,31,29,.055); }
+        .stDataFrame { border: 1px solid #e4e5e0; border-radius: 8px; overflow: hidden; }
+        @media (max-width: 900px) { .meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def status_badge(status: str) -> str:
+    class_name = status.lower().replace(" ", "-")
+    return f'<span class="status-pill {class_name}">{status}</span>'
+
+
+def project_dataframe(projects: list[dict]) -> pd.DataFrame:
+    return pd.DataFrame(
+        [
+            {
+                "Project": project["name"],
+                "Code": project["project_code"],
+                "Client": project["client"],
+                "Status": project["status"],
+                "Owner": project["owner"],
+                "Due": project["due"],
+                "Priority": project["priority"],
+                "Budget": money(project["budget_m"]),
+                "Progress %": project_progress(project),
+            }
+            for project in projects
+        ]
+    )
+
+
+def portfolio_tasks() -> list[dict]:
+    rows = []
+    for project in st.session_state.projects:
+        for task in project.get("tasks", []):
+            rows.append({"Project": project["name"], **task})
+    return rows
+
+
+def portfolio_major_tasks() -> list[dict]:
+    rows = []
+    for project in st.session_state.projects:
+        for task in project.get("major_tasks", []):
+            rows.append({"Project": project["name"], **task})
+    return rows
+
+
+def render_sidebar() -> list[dict]:
+    st.sidebar.title("Project Tracker")
+    st.sidebar.caption("Editable Streamlit workspace")
+
+    query = st.sidebar.text_input("Search", placeholder="Project, client, owner...")
+    statuses = st.sidebar.multiselect("Project status", PROJECT_STATUSES, default=PROJECT_STATUSES)
+
+    filtered = []
+    for project in st.session_state.projects:
+        haystack = " ".join(
+            [project["name"], project["client"], project["owner"], project["project_code"], project["status"]]
+        ).lower()
+        if project["status"] in statuses and (not query or query.lower() in haystack):
+            filtered.append(project)
+
+    if not filtered:
+        st.sidebar.warning("No projects match the filters.")
+        filtered = st.session_state.projects
+
+    names = [project["name"] for project in filtered]
+    selected = find_project(st.session_state.selected_project_id)
+    default_index = names.index(selected["name"]) if selected["name"] in names else 0
+    selected_name = st.sidebar.radio("Projects", names, index=default_index)
+    st.session_state.selected_project_id = next(project["id"] for project in filtered if project["name"] == selected_name)
+
+    st.sidebar.divider()
+    st.sidebar.caption("Progress")
+    for project in st.session_state.projects:
+        st.sidebar.progress(project_progress(project) / 100, text=f"{project['project_code']} {project['name']} - {project_progress(project)}%")
+
+    return filtered
+
+
+def render_dashboard(filtered: list[dict], selected: dict) -> None:
+    projects = st.session_state.projects
+    progress_values = [project_progress(project) for project in projects]
+    overall_progress = round(sum(progress_values) / len(progress_values)) if progress_values else 0
+    tasks = portfolio_tasks()
+    major_tasks = portfolio_major_tasks()
+    risky_tasks = [task for task in tasks if task.get("status") in {"At risk", "Blocked"}]
+
+    st.markdown('<p class="label">Portfolio Summary</p>', unsafe_allow_html=True)
+    st.title("Project and Task Dashboard")
+
+    metric_cols = st.columns([1.3, 1, 1, 1, 1])
+    metric_cols[0].metric("Overall project progress", f"{overall_progress}%")
+    metric_cols[0].progress(overall_progress / 100)
+    metric_cols[1].metric("Projects", len(projects), f"{len(filtered)} visible")
+    metric_cols[2].metric("Tasks", len(tasks))
+    metric_cols[3].metric("Major tasks", len(major_tasks))
+    metric_cols[4].metric("At risk / blocked", len(risky_tasks))
+
+    st.subheader("Project Summary")
+    st.dataframe(
+        project_dataframe(filtered),
+        use_container_width=True,
+        hide_index=True,
+        column_config={"Progress %": st.column_config.ProgressColumn("Progress", min_value=0, max_value=100, format="%d%%")},
+    )
+
+    st.subheader("Task Summary")
+    task_df = pd.DataFrame(tasks)
+    if task_df.empty:
+        st.info("No tasks yet.")
+    else:
+        st.dataframe(
+            task_df[["Project", "task", "owner", "due", "status", "completion"]],
+            use_container_width=True,
+            hide_index=True,
+            column_config={"completion": st.column_config.ProgressColumn("Completion", min_value=0, max_value=100, format="%d%%")},
+        )
+
+    st.subheader("Major Task Summary")
+    major_df = pd.DataFrame(major_tasks)
+    if major_df.empty:
+        st.info("No major tasks yet.")
+    else:
+        st.dataframe(
+            major_df[["Project", "major_task", "owner", "next_due", "status", "blocker", "completion"]],
+            use_container_width=True,
+            hide_index=True,
+            column_config={"completion": st.column_config.ProgressColumn("Completion", min_value=0, max_value=100, format="%d%%")},
+        )
+
+    render_project_detail(selected)
+
+
+def render_project_detail(project: dict) -> None:
+    st.markdown("---")
+    progress = project_progress(project)
+    st.markdown('<p class="label">Individual Project</p>', unsafe_allow_html=True)
+    title_cols = st.columns([0.75, 0.25])
+    title_cols[0].header(project["name"])
+    title_cols[1].markdown(status_badge(project["status"]), unsafe_allow_html=True)
+    st.progress(progress / 100, text=f"Overall project progress - {progress}%")
+    st.write(project.get("overview", ""))
+    st.markdown(
+        f"""
+        <div class="meta-grid">
+          <div class="meta-item"><span>Project code</span><strong>{project['project_code']}</strong></div>
+          <div class="meta-item"><span>Owner</span><strong>{project['owner']}</strong></div>
+          <div class="meta-item"><span>Client</span><strong>{project['client']}</strong></div>
+          <div class="meta-item"><span>Due date</span><strong>{project['due']}</strong></div>
+          <div class="meta-item"><span>Project type</span><strong>{project['project_type']}</strong></div>
+          <div class="meta-item"><span>Location</span><strong>{project['location']}</strong></div>
+          <div class="meta-item"><span>Budget</span><strong>{money(project['budget_m'])}</strong></div>
+          <div class="meta-item"><span>Forecast</span><strong>{money(project['forecast_m'])}</strong></div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    overview_tab, tasks_tab, major_tab = st.tabs(["Project Overview", "Tasks", "Major Tasks"])
+    with overview_tab:
+        st.dataframe(
+            pd.DataFrame(project.get("major_tasks", [])),
+            use_container_width=True,
+            hide_index=True,
+            column_config={"completion": st.column_config.ProgressColumn("Completion", min_value=0, max_value=100, format="%d%%")},
+        )
+    with tasks_tab:
+        st.dataframe(
+            pd.DataFrame(project.get("tasks", [])),
+            use_container_width=True,
+            hide_index=True,
+            column_config={"completion": st.column_config.ProgressColumn("Completion", min_value=0, max_value=100, format="%d%%")},
+        )
+    with major_tab:
+        st.dataframe(
+            pd.DataFrame(project.get("major_tasks", [])),
+            use_container_width=True,
+            hide_index=True,
+            column_config={"completion": st.column_config.ProgressColumn("Completion", min_value=0, max_value=100, format="%d%%")},
+        )
+
+
+def save_and_refresh(message: str) -> None:
+    save_projects(st.session_state.projects)
+    st.success(message)
+    st.rerun()
+
+
+def render_edit_project(project: dict) -> None:
+    st.subheader("Edit Selected Project")
+    st.caption("Changes are saved to project_data.json.")
+
+    with st.form("project_profile_form"):
+        c1, c2, c3 = st.columns(3)
+        name = c1.text_input("Project name", project["name"])
+        project_code = c2.text_input("Project code", project["project_code"])
+        owner = c3.text_input("Owner / manager", project["owner"])
+
+        c4, c5, c6 = st.columns(3)
+        client = c4.text_input("Client", project["client"])
+        project_type = c5.text_input("Project type", project["project_type"])
+        location = c6.text_input("Location", project["location"])
+
+        c7, c8, c9, c10 = st.columns(4)
+        status = c7.selectbox("Status", PROJECT_STATUSES, index=PROJECT_STATUSES.index(project["status"]) if project["status"] in PROJECT_STATUSES else 0)
+        priority = c8.selectbox("Priority", PRIORITIES, index=PRIORITIES.index(project["priority"]) if project["priority"] in PRIORITIES else 1)
+        due = c9.date_input("Due date", as_date(project["due"]))
+        budget_m = c10.number_input("Budget S$M", min_value=0.0, value=float(project["budget_m"]), step=0.1)
+
+        c11, c12 = st.columns(2)
+        committed_m = c11.number_input("Committed S$M", min_value=0.0, value=float(project["committed_m"]), step=0.1)
+        forecast_m = c12.number_input("Forecast S$M", min_value=0.0, value=float(project["forecast_m"]), step=0.1)
+        overview = st.text_area("Project overview", project["overview"], height=110)
+
+        if st.form_submit_button("Save project profile", type="primary"):
+            project.update(
+                {
+                    "name": name,
+                    "project_code": project_code,
+                    "owner": owner,
+                    "client": client,
+                    "project_type": project_type,
+                    "location": location,
+                    "status": status,
+                    "priority": priority,
+                    "due": str(due),
+                    "budget_m": budget_m,
+                    "committed_m": committed_m,
+                    "forecast_m": forecast_m,
+                    "overview": overview,
+                }
+            )
+            save_and_refresh("Project profile saved.")
+
+    edit_tasks(project)
+
+
+def edit_tasks(project: dict) -> None:
+    st.markdown("### Editable Tasks")
+    task_df = pd.DataFrame(project.get("tasks", []), columns=["task", "owner", "due", "status", "completion", "notes"])
+    edited_tasks = st.data_editor(
+        task_df,
+        key=f"tasks_editor_{project['id']}",
+        use_container_width=True,
+        num_rows="dynamic",
+        column_config={
+            "task": st.column_config.TextColumn("Task", required=True),
+            "owner": st.column_config.TextColumn("Owner"),
+            "due": st.column_config.TextColumn("Due date"),
+            "status": st.column_config.SelectboxColumn("Status", options=TASK_STATUSES, required=True),
+            "completion": st.column_config.NumberColumn("Completion %", min_value=0, max_value=100, step=1, required=True),
+            "notes": st.column_config.TextColumn("Notes"),
+        },
+    )
+    if st.button("Save task table", type="primary"):
+        project["tasks"] = clean_records(edited_tasks, ["task", "owner", "due", "status", "notes"])
+        save_and_refresh("Tasks saved.")
+
+    st.markdown("### Editable Major Tasks")
+    major_df = pd.DataFrame(
+        project.get("major_tasks", []),
+        columns=["major_task", "owner", "next_due", "status", "blocker", "completion"],
+    )
+    edited_major = st.data_editor(
+        major_df,
+        key=f"major_editor_{project['id']}",
+        use_container_width=True,
+        num_rows="dynamic",
+        column_config={
+            "major_task": st.column_config.TextColumn("Major Task", required=True),
+            "owner": st.column_config.TextColumn("Owner"),
+            "next_due": st.column_config.TextColumn("Next due"),
+            "status": st.column_config.SelectboxColumn("Status", options=TASK_STATUSES, required=True),
+            "blocker": st.column_config.TextColumn("Blocker"),
+            "completion": st.column_config.NumberColumn("Completion %", min_value=0, max_value=100, step=1, required=True),
+        },
+    )
+    if st.button("Save major task table", type="primary"):
+        project["major_tasks"] = clean_records(edited_major, ["major_task", "owner", "next_due", "status", "blocker"])
+        save_and_refresh("Major tasks saved.")
+
+
+def render_add_project() -> None:
+    st.subheader("Add New Project")
+    with st.form("add_project_form", clear_on_submit=True):
+        c1, c2, c3 = st.columns(3)
+        name = c1.text_input("Project name", placeholder="25099 New Project")
+        project_code = c2.text_input("Project code", placeholder="25099")
+        owner = c3.text_input("Owner / manager")
+
+        c4, c5, c6 = st.columns(3)
+        client = c4.text_input("Client")
+        project_type = c5.text_input("Project type")
+        location = c6.text_input("Location")
+
+        c7, c8, c9 = st.columns(3)
+        status = c7.selectbox("Status", PROJECT_STATUSES, index=PROJECT_STATUSES.index("Planning"))
+        priority = c8.selectbox("Priority", PRIORITIES, index=1)
+        due = c9.date_input("Due date", date.today())
+        overview = st.text_area("Project overview")
+
+        submitted = st.form_submit_button("Add project", type="primary")
+        if submitted:
+            if not name.strip():
+                st.error("Project name is required.")
+                return
+            project = default_project()
+            project.update(
+                {
+                    "name": name.strip(),
+                    "project_code": project_code.strip(),
+                    "owner": owner.strip(),
+                    "client": client.strip(),
+                    "project_type": project_type.strip(),
+                    "location": location.strip(),
+                    "status": status,
+                    "priority": priority,
+                    "due": str(due),
+                    "overview": overview.strip(),
+                }
+            )
+            st.session_state.projects.append(project)
+            st.session_state.selected_project_id = project["id"]
+            save_and_refresh("New project added.")
+
+
+def render_data_tools() -> None:
+    st.subheader("Data Tools")
+    st.download_button(
+        "Download project_data.json",
+        data=json.dumps(st.session_state.projects, indent=2),
+        file_name="project_data.json",
+        mime="application/json",
+    )
+    uploaded = st.file_uploader("Replace data from JSON", type=["json"])
+    if uploaded and st.button("Import uploaded JSON", type="primary"):
+        imported = json.loads(uploaded.read().decode("utf-8"))
+        if not isinstance(imported, list):
+            st.error("JSON must be a list of projects.")
+            return
+        st.session_state.projects = imported
+        if imported:
+            st.session_state.selected_project_id = imported[0]["id"]
+        save_and_refresh("Imported project data.")
+
+    if st.button("Reset to sample data"):
+        st.session_state.projects = deepcopy(seed_data())
+        st.session_state.selected_project_id = st.session_state.projects[0]["id"]
+        save_and_refresh("Sample data restored.")
+
+
+def render_editor(selected: dict) -> None:
+    edit_tab, add_tab, tools_tab = st.tabs(["Edit Current Project", "Add Project", "Data Tools"])
+    with edit_tab:
+        render_edit_project(selected)
+    with add_tab:
+        render_add_project()
+    with tools_tab:
+        render_data_tools()
+
+
+def main() -> None:
+    st.set_page_config(page_title="Project Tracker Dashboard", page_icon="PT", layout="wide")
+    inject_styles()
+    ensure_state()
+
+    filtered = render_sidebar()
+    selected = find_project(st.session_state.selected_project_id)
+
+    dashboard_tab, editor_tab = st.tabs(["Dashboard", "Edit Data"])
+    with dashboard_tab:
+        render_dashboard(filtered, selected)
+    with editor_tab:
+        render_editor(selected)
+
+
+if __name__ == "__main__":
+    main()
