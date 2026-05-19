@@ -169,16 +169,25 @@ def inject_styles() -> None:
         .meta-item strong { display: block; margin-top: .18rem; font-size: .95rem; }
         div[data-testid="stMetric"] { border: 1px solid #e4e5e0; border-radius: 8px; padding: .85rem .95rem; background: #fff; box-shadow: 0 12px 26px rgba(31,31,29,.055); }
         .stDataFrame { border: 1px solid #e4e5e0; border-radius: 8px; overflow: hidden; }
+        div[data-testid="stTabs"] {
+          margin-top: 0.35rem;
+          margin-bottom: 1rem;
+        }
         div[data-testid="stTabs"] [role="tablist"] {
           gap: 0.25rem;
-          border-bottom: 1px solid #dfe8e2;
+          border: 1px solid #dfe8e2;
+          border-radius: 8px;
+          background: #fbfdfb;
+          padding: 0.35rem 0.35rem 0;
+          overflow: visible;
         }
         div[data-testid="stTabs"] [role="tab"] {
-          min-height: 44px;
-          padding: 0 1rem;
+          min-height: 46px;
+          padding: 0 1.35rem;
           color: #5d6860;
           font-weight: 650;
           border-bottom: 3px solid transparent;
+          border-radius: 7px 7px 0 0;
         }
         div[data-testid="stTabs"] [role="tab"][aria-selected="true"] {
           color: #236b54;
