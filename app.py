@@ -169,6 +169,65 @@ def inject_styles() -> None:
         .meta-item strong { display: block; margin-top: .18rem; font-size: .95rem; }
         div[data-testid="stMetric"] { border: 1px solid #e4e5e0; border-radius: 8px; padding: .85rem .95rem; background: #fff; box-shadow: 0 12px 26px rgba(31,31,29,.055); }
         .stDataFrame { border: 1px solid #e4e5e0; border-radius: 8px; overflow: hidden; }
+        div[data-testid="stTabs"] [role="tablist"] {
+          gap: 0.25rem;
+          border-bottom: 1px solid #dfe8e2;
+        }
+        div[data-testid="stTabs"] [role="tab"] {
+          min-height: 44px;
+          padding: 0 1rem;
+          color: #5d6860;
+          font-weight: 650;
+          border-bottom: 3px solid transparent;
+        }
+        div[data-testid="stTabs"] [role="tab"][aria-selected="true"] {
+          color: #236b54;
+          background: #eef8f1;
+          border-bottom-color: #77b88c;
+        }
+        div[data-testid="stTabs"] [role="tab"]:hover {
+          color: #236b54;
+          background: #f5fbf6;
+        }
+        [data-baseweb="tag"] {
+          background-color: #eef8f1 !important;
+          border: 1px solid #b9dcc5 !important;
+          color: #236b54 !important;
+          border-radius: 8px !important;
+        }
+        [data-baseweb="tag"] span {
+          color: #236b54 !important;
+        }
+        [data-baseweb="tag"] svg {
+          color: #236b54 !important;
+          fill: #236b54 !important;
+        }
+        [data-testid="stMultiSelect"] div[role="combobox"] {
+          border-color: #dfe8e2 !important;
+          border-radius: 8px !important;
+        }
+        [data-testid="stMultiSelect"] div[role="combobox"]:focus-within {
+          border-color: #77b88c !important;
+          box-shadow: 0 0 0 1px #77b88c !important;
+        }
+        [data-testid="stRadio"] label {
+          align-items: center;
+        }
+        [data-testid="stRadio"] label > div:first-child {
+          border-color: #b9dcc5 !important;
+        }
+        [data-testid="stRadio"] label [data-testid="stMarkdownContainer"] p {
+          color: #343a36;
+          font-weight: 500;
+        }
+        [data-testid="stRadio"] label:has(input:checked) > div:first-child {
+          background-color: #77b88c !important;
+          border-color: #77b88c !important;
+        }
+        [data-testid="stRadio"] label:has(input:checked) [data-testid="stMarkdownContainer"] p {
+          color: #236b54;
+          font-weight: 700;
+        }
         @media (max-width: 900px) { .meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         </style>
         """,
