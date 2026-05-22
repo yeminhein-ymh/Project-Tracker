@@ -4,6 +4,7 @@ import json
 from copy import deepcopy
 from datetime import date
 from pathlib import Path
+from urllib.parse import quote
 from uuid import uuid4
 
 import pandas as pd
@@ -14,6 +15,15 @@ DATA_PATH = Path(__file__).with_name("project_data.json")
 PROJECT_STATUSES = ["On track", "At risk", "Blocked", "Completed", "Planning"]
 TASK_STATUSES = ["Done", "In progress", "At risk", "Blocked", "Planned", "Not started"]
 PRIORITIES = ["High", "Medium", "Low"]
+WHATSAPP_DUE_WINDOW_DAYS = 7
+STATUS_STYLES = {
+    "At risk": "background-color: #FDE2E2; color: #B42318; font-weight: 700;",
+    "Blocked": "background-color: #FDE2E2; color: #B42318; font-weight: 700;",
+    "Not started": "background-color: #FEF3C7; color: #92400E; font-weight: 700;",
+    "Planned": "background-color: #DBEAFE; color: #1D4ED8; font-weight: 700;",
+    "In progress": "background-color: #BFDBFE; color: #1E40AF; font-weight: 700;",
+    "Done": "background-color: #DCFCE7; color: #166534; font-weight: 700;",
+}
 
 
 def default_project() -> dict:
@@ -109,8 +119,10 @@ def save_projects(projects: list[dict]) -> None:
 
 
 def ensure_state() -> None:
-    if "projects" not in st.session_state:
+    data_mtime = DATA_PATH.stat().st_mtime if DATA_PATH.exists() else 0
+    if "projects" not in st.session_state or st.session_state.get("data_mtime") != data_mtime:
         st.session_state.projects = load_projects()
+        st.session_state.data_mtime = DATA_PATH.stat().st_mtime if DATA_PATH.exists() else data_mtime
     if "selected_project_id" not in st.session_state and st.session_state.projects:
         st.session_state.selected_project_id = st.session_state.projects[0]["id"]
 
@@ -123,7 +135,16 @@ def project_progress(project: dict) -> int:
 
 
 def money(value: float) -> str:
-    return f"S$ {float(value or 0):,.1f}M"
+    return f"${float(value or 0):,.2f}"
+
+
+def style_status_tables(df: pd.DataFrame) -> pd.io.formats.style.Styler:
+    status_columns = [column for column in ("status", "Status") if column in df.columns]
+
+    def style_cell(value: object) -> str:
+        return STATUS_STYLES.get(str(value), "")
+
+    return df.style.map(style_cell, subset=status_columns)
 
 
 def as_date(value: str) -> date:
@@ -131,6 +152,24 @@ def as_date(value: str) -> date:
         return date.fromisoformat(value)
     except (TypeError, ValueError):
         return date.today()
+
+
+def days_until(value: str) -> int | None:
+    try:
+        return (date.fromisoformat(str(value)) - date.today()).days
+    except (TypeError, ValueError):
+        return None
+
+
+def due_label(value: str) -> str:
+    days = days_until(value)
+    if days is None:
+        return "No valid due date"
+    if days < 0:
+        return f"Overdue by {abs(days)} day{'s' if abs(days) != 1 else ''}"
+    if days == 0:
+        return "Due today"
+    return f"Due in {days} day{'s' if days != 1 else ''}"
 
 
 def clean_records(df: pd.DataFrame, columns: list[str]) -> list[dict]:
@@ -143,6 +182,17 @@ def clean_records(df: pd.DataFrame, columns: list[str]) -> list[dict]:
             row["completion"] = max(0, min(100, int(row.get("completion") or 0)))
         rows.append(row)
     return rows
+
+
+def editable_table(records: list[dict], columns: list[str], text_columns: list[str]) -> pd.DataFrame:
+    df = pd.DataFrame(records, columns=columns)
+    for column in text_columns:
+        if column not in df.columns:
+            df[column] = ""
+        df[column] = df[column].fillna("").astype(str)
+    if "completion" in df.columns:
+        df["completion"] = pd.to_numeric(df["completion"], errors="coerce").fillna(0).astype(int)
+    return df
 
 
 def find_project(project_id: str) -> dict:
@@ -237,6 +287,14 @@ def inject_styles() -> None:
           color: #236b54;
           font-weight: 700;
         }
+        [data-baseweb="menu"] [role="option"][aria-selected="true"] {
+          background-color: #eef8f1 !important;
+          color: #236b54 !important;
+        }
+        [data-baseweb="menu"] [role="option"]:hover {
+          background-color: #f5fbf6 !important;
+          color: #236b54 !important;
+        }
         @media (max-width: 900px) { .meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         </style>
         """,
@@ -261,6 +319,8 @@ def project_dataframe(projects: list[dict]) -> pd.DataFrame:
                 "Due": project["due"],
                 "Priority": project["priority"],
                 "Budget": money(project["budget_m"]),
+                "Committed": money(project["committed_m"]),
+                "Forecast": money(project["forecast_m"]),
                 "Progress %": project_progress(project),
             }
             for project in projects
@@ -282,6 +342,128 @@ def portfolio_major_tasks() -> list[dict]:
         for task in project.get("major_tasks", []):
             rows.append({"Project": project["name"], **task})
     return rows
+
+
+def whatsapp_url(phone: str, message: str) -> str:
+    clean_phone = "".join(character for character in str(phone or "") if character.isdigit())
+    encoded_message = quote(message)
+    if clean_phone:
+        return f"https://wa.me/{clean_phone}?text={encoded_message}"
+    return f"https://wa.me/?text={encoded_message}"
+
+
+def due_whatsapp_rows(days_ahead: int, include_done: bool = False) -> list[dict]:
+    rows = []
+    for project in st.session_state.projects:
+        for task in project.get("tasks", []):
+            days = days_until(task.get("due", ""))
+            if days is None or days > days_ahead or (task.get("status") == "Done" and not include_done):
+                continue
+            phone = task.get("phone", "")
+            rows.append(
+                {
+                    "Project": project["name"],
+                    "Type": "Task",
+                    "Item": task.get("task", ""),
+                    "Owner": task.get("owner", ""),
+                    "Phone": phone,
+                    "WhatsApp": "Ready" if phone else "No phone",
+                    "Due": task.get("due", ""),
+                    "Status": task.get("status", ""),
+                    "Completion %": task.get("completion", 0),
+                    "Due status": due_label(task.get("due", "")),
+                    "Message": (
+                        f"Project reminder: {project['name']}\n"
+                        f"Task: {task.get('task', '')}\n"
+                        f"Due: {task.get('due', '')} ({due_label(task.get('due', ''))})\n"
+                        f"Status: {task.get('status', '')}\n"
+                        f"Completion: {task.get('completion', 0)}%\n"
+                        "Please update the task status and next action."
+                    ),
+                }
+            )
+        for task in project.get("major_tasks", []):
+            days = days_until(task.get("next_due", ""))
+            if days is None or days > days_ahead or (task.get("status") == "Done" and not include_done):
+                continue
+            phone = task.get("phone", "")
+            rows.append(
+                {
+                    "Project": project["name"],
+                    "Type": "Major Task",
+                    "Item": task.get("major_task", ""),
+                    "Owner": task.get("owner", ""),
+                    "Phone": phone,
+                    "WhatsApp": "Ready" if phone else "No phone",
+                    "Due": task.get("next_due", ""),
+                    "Status": task.get("status", ""),
+                    "Completion %": task.get("completion", 0),
+                    "Due status": due_label(task.get("next_due", "")),
+                    "Message": (
+                        f"Project reminder: {project['name']}\n"
+                        f"Major task: {task.get('major_task', '')}\n"
+                        f"Next due: {task.get('next_due', '')} ({due_label(task.get('next_due', ''))})\n"
+                        f"Status: {task.get('status', '')}\n"
+                        f"Completion: {task.get('completion', 0)}%\n"
+                        f"Blocker: {task.get('blocker', 'None')}\n"
+                        "Please update the major task status and next action."
+                    ),
+                }
+            )
+    return sorted(rows, key=lambda row: (row["Due"], row["Project"], row["Type"]))
+
+
+def render_whatsapp_reminders() -> None:
+    st.subheader("WhatsApp Due Messages")
+    st.info(
+        "WhatsApp does not allow this app to auto-send from a personal number. "
+        "Use the buttons below to open WhatsApp with the reminder message prepared, then press Send in WhatsApp. "
+        "For fully automatic sending, this app needs WhatsApp Business API or Twilio credentials."
+    )
+    c1, c2 = st.columns([0.55, 0.45])
+    days_ahead = c1.slider("Show items due within days", 0, 30, WHATSAPP_DUE_WINDOW_DAYS)
+    include_done = c2.checkbox("Include Done items for testing", value=False)
+    rows = due_whatsapp_rows(days_ahead, include_done=include_done)
+    if not rows:
+        st.success("No open tasks or major tasks are due in this window.")
+        return
+
+    st.caption("After editing a phone number, click Save task table or Save major task table first. Use country code format, for example 6589447433.")
+    reminder_df = pd.DataFrame(rows)
+    st.dataframe(
+        style_status_tables(reminder_df[["Project", "Type", "Item", "Owner", "Phone", "WhatsApp", "Due", "Due status", "Status", "Completion %"]]),
+        use_container_width=True,
+        hide_index=True,
+        column_config={"Completion %": st.column_config.ProgressColumn("Completion", min_value=0, max_value=100, format="%d%%")},
+    )
+
+    for index, row in enumerate(rows, start=1):
+        with st.expander(f"{row['Due status']} - {row['Project']} - {row['Item']}"):
+            st.text_area("Message", row["Message"], height=150, key=f"wa_message_{index}")
+            if row["Phone"]:
+                st.link_button("Open WhatsApp Message", whatsapp_url(row["Phone"], row["Message"]))
+            else:
+                st.warning("No WhatsApp phone number saved for this row. Add one in Edit Data, then save the table.")
+                st.link_button("Open WhatsApp Without Number", whatsapp_url("", row["Message"]))
+
+    with st.expander("Automatic WhatsApp sending setup"):
+        st.markdown(
+            """
+            To send automatically, use the included `send_whatsapp_reminders.py` script with an official WhatsApp API provider.
+
+            Required Twilio environment variables:
+            - `TWILIO_ACCOUNT_SID`
+            - `TWILIO_AUTH_TOKEN`
+            - `TWILIO_WHATSAPP_FROM`, for example `+14155238886` for Twilio Sandbox or your approved WhatsApp sender
+
+            Then schedule this command once per day on Windows Task Scheduler:
+            """
+        )
+        st.code(
+            r"""C:\Users\Ye Min Hein\AppData\Local\Python\pythoncore-3.14-64\python.exe C:\Users\Ye Min Hein\Documents\Codex\2026-05-19\i-would-like-to-create-the\send_whatsapp_reminders.py""",
+            language="powershell",
+        )
+        st.caption("The script sends only due-today or overdue open items with phone numbers, and logs what it sent in whatsapp_sent_log.json to avoid duplicate sends on the same day.")
 
 
 def render_sidebar() -> list[dict]:
@@ -338,7 +520,7 @@ def render_dashboard(filtered: list[dict], selected: dict) -> None:
 
     st.subheader("Project Summary")
     st.dataframe(
-        project_dataframe(filtered),
+        style_status_tables(project_dataframe(filtered)),
         use_container_width=True,
         hide_index=True,
         column_config={"Progress %": st.column_config.ProgressColumn("Progress", min_value=0, max_value=100, format="%d%%")},
@@ -350,7 +532,7 @@ def render_dashboard(filtered: list[dict], selected: dict) -> None:
         st.info("No tasks yet.")
     else:
         st.dataframe(
-            task_df[["Project", "task", "owner", "due", "status", "completion"]],
+            style_status_tables(task_df[["Project", "task", "owner", "due", "status", "completion"]]),
             use_container_width=True,
             hide_index=True,
             column_config={"completion": st.column_config.ProgressColumn("Completion", min_value=0, max_value=100, format="%d%%")},
@@ -362,12 +544,13 @@ def render_dashboard(filtered: list[dict], selected: dict) -> None:
         st.info("No major tasks yet.")
     else:
         st.dataframe(
-            major_df[["Project", "major_task", "owner", "next_due", "status", "blocker", "completion"]],
+            style_status_tables(major_df[["Project", "major_task", "owner", "next_due", "status", "blocker", "completion"]]),
             use_container_width=True,
             hide_index=True,
             column_config={"completion": st.column_config.ProgressColumn("Completion", min_value=0, max_value=100, format="%d%%")},
         )
 
+    render_whatsapp_reminders()
     render_project_detail(selected)
 
 
@@ -390,6 +573,7 @@ def render_project_detail(project: dict) -> None:
           <div class="meta-item"><span>Project type</span><strong>{project['project_type']}</strong></div>
           <div class="meta-item"><span>Location</span><strong>{project['location']}</strong></div>
           <div class="meta-item"><span>Budget</span><strong>{money(project['budget_m'])}</strong></div>
+          <div class="meta-item"><span>Committed</span><strong>{money(project['committed_m'])}</strong></div>
           <div class="meta-item"><span>Forecast</span><strong>{money(project['forecast_m'])}</strong></div>
         </div>
         """,
@@ -399,21 +583,21 @@ def render_project_detail(project: dict) -> None:
     overview_tab, tasks_tab, major_tab = st.tabs(["Project Overview", "Tasks", "Major Tasks"])
     with overview_tab:
         st.dataframe(
-            pd.DataFrame(project.get("major_tasks", [])),
+            style_status_tables(pd.DataFrame(project.get("major_tasks", []))),
             use_container_width=True,
             hide_index=True,
             column_config={"completion": st.column_config.ProgressColumn("Completion", min_value=0, max_value=100, format="%d%%")},
         )
     with tasks_tab:
         st.dataframe(
-            pd.DataFrame(project.get("tasks", [])),
+            style_status_tables(pd.DataFrame(project.get("tasks", []))),
             use_container_width=True,
             hide_index=True,
             column_config={"completion": st.column_config.ProgressColumn("Completion", min_value=0, max_value=100, format="%d%%")},
         )
     with major_tab:
         st.dataframe(
-            pd.DataFrame(project.get("major_tasks", [])),
+            style_status_tables(pd.DataFrame(project.get("major_tasks", []))),
             use_container_width=True,
             hide_index=True,
             column_config={"completion": st.column_config.ProgressColumn("Completion", min_value=0, max_value=100, format="%d%%")},
@@ -445,11 +629,11 @@ def render_edit_project(project: dict) -> None:
         status = c7.selectbox("Status", PROJECT_STATUSES, index=PROJECT_STATUSES.index(project["status"]) if project["status"] in PROJECT_STATUSES else 0)
         priority = c8.selectbox("Priority", PRIORITIES, index=PRIORITIES.index(project["priority"]) if project["priority"] in PRIORITIES else 1)
         due = c9.date_input("Due date", as_date(project["due"]))
-        budget_m = c10.number_input("Budget S$M", min_value=0.0, value=float(project["budget_m"]), step=0.1)
+        budget_m = c10.number_input("Budget $", min_value=0.0, value=float(project["budget_m"]), step=0.01, format="%.2f")
 
         c11, c12 = st.columns(2)
-        committed_m = c11.number_input("Committed S$M", min_value=0.0, value=float(project["committed_m"]), step=0.1)
-        forecast_m = c12.number_input("Forecast S$M", min_value=0.0, value=float(project["forecast_m"]), step=0.1)
+        committed_m = c11.number_input("Committed $", min_value=0.0, value=float(project["committed_m"]), step=0.01, format="%.2f")
+        forecast_m = c12.number_input("Forecast $", min_value=0.0, value=float(project["forecast_m"]), step=0.01, format="%.2f")
         overview = st.text_area("Project overview", project["overview"], height=110)
 
         if st.form_submit_button("Save project profile", type="primary"):
@@ -477,7 +661,11 @@ def render_edit_project(project: dict) -> None:
 
 def edit_tasks(project: dict) -> None:
     st.markdown("### Editable Tasks")
-    task_df = pd.DataFrame(project.get("tasks", []), columns=["task", "owner", "due", "status", "completion", "notes"])
+    task_df = editable_table(
+        project.get("tasks", []),
+        ["task", "owner", "phone", "due", "status", "completion", "notes"],
+        ["task", "owner", "phone", "due", "status", "notes"],
+    )
     edited_tasks = st.data_editor(
         task_df,
         key=f"tasks_editor_{project['id']}",
@@ -486,6 +674,7 @@ def edit_tasks(project: dict) -> None:
         column_config={
             "task": st.column_config.TextColumn("Task", required=True),
             "owner": st.column_config.TextColumn("Owner"),
+            "phone": st.column_config.TextColumn("WhatsApp phone", help="Optional. Use country code, for example 6591234567."),
             "due": st.column_config.TextColumn("Due date"),
             "status": st.column_config.SelectboxColumn("Status", options=TASK_STATUSES, required=True),
             "completion": st.column_config.NumberColumn("Completion %", min_value=0, max_value=100, step=1, required=True),
@@ -493,13 +682,14 @@ def edit_tasks(project: dict) -> None:
         },
     )
     if st.button("Save task table", type="primary"):
-        project["tasks"] = clean_records(edited_tasks, ["task", "owner", "due", "status", "notes"])
+        project["tasks"] = clean_records(edited_tasks, ["task", "owner", "phone", "due", "status", "notes"])
         save_and_refresh("Tasks saved.")
 
     st.markdown("### Editable Major Tasks")
-    major_df = pd.DataFrame(
+    major_df = editable_table(
         project.get("major_tasks", []),
-        columns=["major_task", "owner", "next_due", "status", "blocker", "completion"],
+        ["major_task", "owner", "phone", "next_due", "status", "blocker", "completion"],
+        ["major_task", "owner", "phone", "next_due", "status", "blocker"],
     )
     edited_major = st.data_editor(
         major_df,
@@ -509,6 +699,7 @@ def edit_tasks(project: dict) -> None:
         column_config={
             "major_task": st.column_config.TextColumn("Major Task", required=True),
             "owner": st.column_config.TextColumn("Owner"),
+            "phone": st.column_config.TextColumn("WhatsApp phone", help="Optional. Use country code, for example 6591234567."),
             "next_due": st.column_config.TextColumn("Next due"),
             "status": st.column_config.SelectboxColumn("Status", options=TASK_STATUSES, required=True),
             "blocker": st.column_config.TextColumn("Blocker"),
@@ -516,7 +707,7 @@ def edit_tasks(project: dict) -> None:
         },
     )
     if st.button("Save major task table", type="primary"):
-        project["major_tasks"] = clean_records(edited_major, ["major_task", "owner", "next_due", "status", "blocker"])
+        project["major_tasks"] = clean_records(edited_major, ["major_task", "owner", "phone", "next_due", "status", "blocker"])
         save_and_refresh("Major tasks saved.")
 
 
