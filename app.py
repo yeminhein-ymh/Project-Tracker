@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
+import os
+import re
+import secrets
 from copy import deepcopy
 from datetime import date
 from pathlib import Path
@@ -9,13 +14,18 @@ from uuid import uuid4
 
 import pandas as pd
 import streamlit as st
+from twilio.rest import Client
 
 
 DATA_PATH = Path(__file__).with_name("project_data.json")
+USERS_PATH = Path(__file__).with_name("users.json")
 PROJECT_STATUSES = ["On track", "At risk", "Blocked", "Completed", "Planning"]
 TASK_STATUSES = ["Done", "In progress", "At risk", "Blocked", "Planned", "Not started"]
 PRIORITIES = ["High", "Medium", "Low"]
 WHATSAPP_DUE_WINDOW_DAYS = 7
+DEFAULT_TWILIO_ACCOUNT_SID = "ACa827c9e76dad10649ffef72e601ce887"
+DEFAULT_TWILIO_WHATSAPP_FROM = "+14155238886"
+DEFAULT_TWILIO_CONTENT_SID = "HXb5b62575e6e4ff6129ad7c8efe1f983e"
 STATUS_STYLES = {
     "At risk": "background-color: #FDE2E2; color: #B42318; font-weight: 700;",
     "Blocked": "background-color: #FDE2E2; color: #B42318; font-weight: 700;",
@@ -24,6 +34,136 @@ STATUS_STYLES = {
     "In progress": "background-color: #BFDBFE; color: #1E40AF; font-weight: 700;",
     "Done": "background-color: #DCFCE7; color: #166534; font-weight: 700;",
 }
+
+
+def load_users() -> dict:
+    if not USERS_PATH.exists():
+        return {}
+    with USERS_PATH.open("r", encoding="utf-8") as file:
+        return json.load(file)
+
+
+def save_users(users: dict) -> None:
+    with USERS_PATH.open("w", encoding="utf-8") as file:
+        json.dump(users, file, indent=2)
+
+
+def normalize_email(email: str) -> str:
+    return email.strip().lower()
+
+
+def is_valid_email(email: str) -> bool:
+    return bool(re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email.strip()))
+
+
+def hash_password(password: str, salt: str | None = None) -> dict:
+    password_salt = salt or secrets.token_hex(16)
+    password_hash = hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode("utf-8"),
+        password_salt.encode("utf-8"),
+        260_000,
+    ).hex()
+    return {"salt": password_salt, "password_hash": password_hash}
+
+
+def verify_password(password: str, stored_user: dict) -> bool:
+    if not stored_user:
+        return False
+    calculated = hash_password(password, stored_user.get("salt", ""))
+    return hmac.compare_digest(calculated["password_hash"], stored_user.get("password_hash", ""))
+
+
+def create_user(email: str, display_name: str, password: str) -> tuple[bool, str]:
+    normalized = normalize_email(email)
+    if not is_valid_email(normalized):
+        return False, "A valid email address is required."
+    if len(password) < 6:
+        return False, "Password must be at least 6 characters."
+
+    users = load_users()
+    if normalized in users:
+        return False, "This email is already registered."
+
+    users[normalized] = {
+        "email": normalized,
+        "display_name": display_name.strip() or normalized,
+        **hash_password(password),
+    }
+    save_users(users)
+    return True, "User registered successfully. You can log in now."
+
+
+def login_user(email: str, password: str) -> tuple[bool, str]:
+    normalized = normalize_email(email)
+    users = load_users()
+    stored_user = users.get(normalized)
+    if not verify_password(password, stored_user):
+        return False, "Invalid email or password."
+    st.session_state.authenticated = True
+    st.session_state.email = normalized
+    st.session_state.display_name = stored_user.get("display_name", normalized)
+    return True, "Logged in."
+
+
+def logout_user() -> None:
+    for key in ("authenticated", "email", "username", "display_name", "selected_project_id"):
+        st.session_state.pop(key, None)
+    st.rerun()
+
+
+def render_auth_page() -> bool:
+    if st.session_state.get("authenticated"):
+        return True
+
+    users_exist = bool(load_users())
+    st.markdown('<div class="auth-panel">', unsafe_allow_html=True)
+    st.title("Project Tracker Login")
+    st.caption("Register or sign in to access the project dashboard.")
+
+    if users_exist:
+        login_tab, register_tab = st.tabs(["Login", "Register"])
+    else:
+        st.info("No users exist yet. Create the first user account.")
+        login_tab, register_tab = None, st.container()
+
+    if login_tab:
+        with login_tab:
+            with st.form("login_form"):
+                email = st.text_input("Email", key="login_email")
+                password = st.text_input("Password", type="password", key="login_password")
+                submitted = st.form_submit_button("Login", type="primary")
+                if submitted:
+                    ok, message = login_user(email, password)
+                    if ok:
+                        st.success(message)
+                        st.rerun()
+                    else:
+                        st.error(message)
+
+    with register_tab:
+        with st.form("register_form"):
+            display_name = st.text_input("Display name")
+            email = st.text_input("Email")
+            password = st.text_input("Password", type="password")
+            confirm_password = st.text_input("Confirm password", type="password")
+            submitted = st.form_submit_button("Register", type="primary")
+            if submitted:
+                if password != confirm_password:
+                    st.error("Passwords do not match.")
+                else:
+                    ok, message = create_user(email, display_name, password)
+                    if ok:
+                        st.success(message)
+                        if not users_exist:
+                            ok, _ = login_user(email, password)
+                            if ok:
+                                st.rerun()
+                    else:
+                        st.error(message)
+
+    st.markdown("</div>", unsafe_allow_html=True)
+    return False
 
 
 def default_project() -> dict:
@@ -219,6 +359,15 @@ def inject_styles() -> None:
         .meta-item strong { display: block; margin-top: .18rem; font-size: .95rem; }
         div[data-testid="stMetric"] { border: 1px solid #e4e5e0; border-radius: 8px; padding: .85rem .95rem; background: #fff; box-shadow: 0 12px 26px rgba(31,31,29,.055); }
         .stDataFrame { border: 1px solid #e4e5e0; border-radius: 8px; overflow: hidden; }
+        .auth-panel {
+          max-width: 520px;
+          margin: 6vh auto 0;
+          padding: 1.25rem;
+          border: 1px solid #e4e5e0;
+          border-radius: 8px;
+          background: #ffffff;
+          box-shadow: 0 16px 34px rgba(31,31,29,.07);
+        }
         div[data-testid="stTabs"] {
           margin-top: 0.35rem;
           margin-bottom: 1rem;
@@ -352,6 +501,45 @@ def whatsapp_url(phone: str, message: str) -> str:
     return f"https://wa.me/?text={encoded_message}"
 
 
+def twilio_is_configured() -> bool:
+    return bool(os.environ.get("TWILIO_AUTH_TOKEN"))
+
+
+def twilio_content_variables(row: dict) -> str:
+    return json.dumps({"1": row["Due"], "2": row["Item"]})
+
+
+def send_twilio_whatsapp(row: dict) -> str:
+    account_sid = os.environ.get("TWILIO_ACCOUNT_SID", DEFAULT_TWILIO_ACCOUNT_SID)
+    auth_token = os.environ.get("TWILIO_AUTH_TOKEN", "")
+    from_phone = os.environ.get("TWILIO_WHATSAPP_FROM", DEFAULT_TWILIO_WHATSAPP_FROM)
+    content_sid = os.environ.get("TWILIO_CONTENT_SID", DEFAULT_TWILIO_CONTENT_SID)
+    clean_phone = "".join(character for character in str(row.get("Phone", "")) if character.isdigit())
+    if not clean_phone:
+        raise ValueError("No WhatsApp phone number is saved for this reminder.")
+    if not auth_token:
+        raise ValueError("TWILIO_AUTH_TOKEN is not set.")
+
+    client = Client(account_sid, auth_token)
+    message = client.messages.create(
+        from_=f"whatsapp:{from_phone}",
+        content_sid=content_sid,
+        content_variables=twilio_content_variables(row),
+        to=f"whatsapp:+{clean_phone}",
+    )
+    return message.sid
+
+
+def clean_twilio_error(error: Exception) -> str:
+    message = re.sub(r"\x1b\[[0-9;]*m", "", str(error))
+    if "could not find a Channel with the specified From address" in message:
+        return (
+            "Twilio could not find a WhatsApp channel for the configured From number. "
+            "Use +14155238886 for Twilio Sandbox, or use a WhatsApp sender approved in your Twilio account."
+        )
+    return message
+
+
 def due_whatsapp_rows(days_ahead: int, include_done: bool = False) -> list[dict]:
     rows = []
     for project in st.session_state.projects:
@@ -417,9 +605,12 @@ def render_whatsapp_reminders() -> None:
     st.subheader("WhatsApp Due Messages")
     st.info(
         "WhatsApp does not allow this app to auto-send from a personal number. "
-        "Use the buttons below to open WhatsApp with the reminder message prepared, then press Send in WhatsApp. "
-        "For fully automatic sending, this app needs WhatsApp Business API or Twilio credentials."
+        "Use Twilio to send automatically, or use the buttons below to open WhatsApp with the reminder message prepared."
     )
+    if twilio_is_configured():
+        st.success("Twilio is configured. You can send WhatsApp template messages from this panel.")
+    else:
+        st.warning("Set TWILIO_AUTH_TOKEN before using Twilio Send. Manual WhatsApp links still work.")
     c1, c2 = st.columns([0.55, 0.45])
     days_ahead = c1.slider("Show items due within days", 0, 30, WHATSAPP_DUE_WINDOW_DAYS)
     include_done = c2.checkbox("Include Done items for testing", value=False)
@@ -441,6 +632,12 @@ def render_whatsapp_reminders() -> None:
         with st.expander(f"{row['Due status']} - {row['Project']} - {row['Item']}"):
             st.text_area("Message", row["Message"], height=150, key=f"wa_message_{index}")
             if row["Phone"]:
+                if st.button("Send via Twilio", key=f"twilio_send_{index}", type="primary"):
+                    try:
+                        sid = send_twilio_whatsapp(row)
+                        st.success(f"Sent via Twilio. Message SID: {sid}")
+                    except Exception as error:
+                        st.error(f"Twilio send failed: {clean_twilio_error(error)}")
                 st.link_button("Open WhatsApp Message", whatsapp_url(row["Phone"], row["Message"]))
             else:
                 st.warning("No WhatsApp phone number saved for this row. Add one in Edit Data, then save the table.")
@@ -449,26 +646,64 @@ def render_whatsapp_reminders() -> None:
     with st.expander("Automatic WhatsApp sending setup"):
         st.markdown(
             """
-            To send automatically, use the included `send_whatsapp_reminders.py` script with an official WhatsApp API provider.
+            This panel is informational. To actually send automatically, the app or scheduled script must run with Twilio credentials.
 
-            Required Twilio environment variables:
-            - `TWILIO_ACCOUNT_SID`
-            - `TWILIO_AUTH_TOKEN`
-            - `TWILIO_WHATSAPP_FROM`, for example `+14155238886` for Twilio Sandbox or your approved WhatsApp sender
-
+            Local Windows setup:
+            """
+        )
+        st.code(
+            '''$env:TWILIO_AUTH_TOKEN="paste_your_real_twilio_auth_token_here"
+$env:TWILIO_ACCOUNT_SID="ACa827c9e76dad10649ffef72e601ce887"
+$env:TWILIO_WHATSAPP_FROM="+14155238886"
+$env:TWILIO_CONTENT_SID="HXb5b62575e6e4ff6129ad7c8efe1f983e"''',
+            language="powershell",
+        )
+        st.markdown(
+            """
+            Streamlit Cloud setup:
+            Add the same values in **App settings -> Secrets**:
+            """
+        )
+        st.code(
+            """TWILIO_AUTH_TOKEN = "paste_your_real_twilio_auth_token_here"
+TWILIO_ACCOUNT_SID = "ACa827c9e76dad10649ffef72e601ce887"
+TWILIO_WHATSAPP_FROM = "+14155238886"
+TWILIO_CONTENT_SID = "HXb5b62575e6e4ff6129ad7c8efe1f983e"
+""",
+            language="toml",
+        )
+        st.markdown(
+            """
             Then schedule this command once per day on Windows Task Scheduler:
             """
         )
         st.code(
-            r"""C:\Users\Ye Min Hein\AppData\Local\Python\pythoncore-3.14-64\python.exe C:\Users\Ye Min Hein\Documents\Codex\2026-05-19\i-would-like-to-create-the\send_whatsapp_reminders.py""",
+            r'''C:\Users\Ye Min Hein\AppData\Local\Python\pythoncore-3.14-64\python.exe "C:\Users\Ye Min Hein\Documents\Codex\2026-05-19\i-would-like-to-create-the\send_whatsapp_reminders.py"''',
             language="powershell",
         )
-        st.caption("The script sends only due-today or overdue open items with phone numbers, and logs what it sent in whatsapp_sent_log.json to avoid duplicate sends on the same day.")
+        st.caption(
+            "The script sends only due-today or overdue open items with phone numbers, and logs what it sent in "
+            "whatsapp_sent_log.json to avoid duplicate sends on the same day."
+        )
+        st.markdown(
+            """
+
+            Common causes if it still does not send:
+            - The phone number must include country code, for example `6589447433`.
+            - In Twilio Sandbox, the recipient must first join your sandbox.
+            - Your Content SID template must be approved and its variables must match `{{1}}` and `{{2}}`.
+            - The item must be due today or overdue, not only due in the future.
+            """
+        )
 
 
 def render_sidebar() -> list[dict]:
     st.sidebar.title("Project Tracker")
     st.sidebar.caption("Editable Streamlit workspace")
+    signed_in_label = st.session_state.get("display_name") or st.session_state.get("email") or "User"
+    st.sidebar.success(f"Signed in as {signed_in_label}")
+    if st.sidebar.button("Logout"):
+        logout_user()
 
     query = st.sidebar.text_input("Search", placeholder="Project, client, owner...")
     statuses = st.sidebar.multiselect("Project status", PROJECT_STATUSES, default=PROJECT_STATUSES)
@@ -793,6 +1028,9 @@ def render_editor(selected: dict) -> None:
 def main() -> None:
     st.set_page_config(page_title="Project Tracker Dashboard", page_icon="PT", layout="wide")
     inject_styles()
+    if not render_auth_page():
+        return
+
     ensure_state()
 
     filtered = render_sidebar()

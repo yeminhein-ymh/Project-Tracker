@@ -1,0 +1,778 @@
+[
+  {
+    "id": "denka",
+    "project_code": "25010",
+    "name": "25010 Denka Tuas South",
+    "client": "Denka Singapore",
+    "project_type": "Chemical Plant",
+    "location": "Tuas South",
+    "owner": "Ethan Ng",
+    "status": "On track",
+    "due": "2026-08-28",
+    "priority": "High",
+    "budget_m": 190000.0,
+    "committed_m": 150000.0,
+    "forecast_m": 180000.0,
+    "overview": "Engineering, procurement, installation, and handover tracking for the Denka Tuas South package.",
+    "tasks": [
+      {
+        "task": "Project kickoff and baseline schedule",
+        "owner": "PM",
+        "phone": "+6589447433",
+        "due": "2026-05-22",
+        "status": "Done",
+        "completion": 100,
+        "notes": ""
+      },
+      {
+        "task": "Material submittal approval",
+        "owner": "Design",
+        "phone": "+6589447433",
+        "due": "2026-05-22",
+        "status": "In progress",
+        "completion": 70,
+        "notes": "Client review"
+      },
+      {
+        "task": "Procurement release",
+        "owner": "Procurement",
+        "phone": "+6589447433",
+        "due": "2026-05-22",
+        "status": "In progress",
+        "completion": 52,
+        "notes": ""
+      },
+      {
+        "task": "Site access and permit coordination",
+        "owner": "Site",
+        "phone": "+6589447433",
+        "due": "2026-05-22",
+        "status": "At risk",
+        "completion": 38,
+        "notes": "Permit window"
+      }
+    ],
+    "major_tasks": [
+      {
+        "major_task": "Engineering Design",
+        "owner": "Ethan Ng",
+        "phone": "+6589447433",
+        "next_due": "2026-06-14",
+        "status": "In progress",
+        "blocker": "Client drawing markups",
+        "completion": 68
+      },
+      {
+        "major_task": "Procurement",
+        "owner": "Melissa Tan",
+        "phone": "+6589447433",
+        "next_due": "2026-07-03",
+        "status": "In progress",
+        "blocker": "Vendor lead time",
+        "completion": 49
+      },
+      {
+        "major_task": "Construction",
+        "owner": "Jason Lim",
+        "phone": "+6589447433",
+        "next_due": "2026-08-10",
+        "status": "Planned",
+        "blocker": "Permit window",
+        "completion": 28
+      },
+      {
+        "major_task": "Commissioning",
+        "owner": "Wei Jun",
+        "phone": "+6589447433",
+        "next_due": "2026-08-28",
+        "status": "Not started",
+        "blocker": "None",
+        "completion": 8
+      }
+    ]
+  },
+  {
+    "id": "jurong-substation",
+    "project_code": "24078",
+    "name": "24078 Jurong Substation",
+    "client": "Jurong Grid Services",
+    "project_type": "Substation",
+    "location": "Jurong",
+    "owner": "Melissa Tan",
+    "status": "On track",
+    "due": "2026-08-15",
+    "priority": "High",
+    "budget_m": 18.2,
+    "committed_m": 12.4,
+    "forecast_m": 17.9,
+    "overview": "Substation upgrade package covering equipment replacement, protection testing, and authority closeout.",
+    "tasks": [
+      {
+        "task": "Protection relay settings review",
+        "owner": "Design",
+        "due": "2026-06-04",
+        "status": "Done",
+        "completion": 100,
+        "notes": ""
+      },
+      {
+        "task": "Switchgear delivery inspection",
+        "owner": "QA/QC",
+        "due": "2026-06-19",
+        "status": "In progress",
+        "completion": 66,
+        "notes": ""
+      },
+      {
+        "task": "Cable termination plan",
+        "owner": "Site",
+        "due": "2026-07-02",
+        "status": "In progress",
+        "completion": 58,
+        "notes": ""
+      }
+    ],
+    "major_tasks": [
+      {
+        "major_task": "Engineering Design",
+        "owner": "Melissa Tan",
+        "next_due": "2026-06-12",
+        "status": "In progress",
+        "blocker": "None",
+        "completion": 76
+      },
+      {
+        "major_task": "Procurement",
+        "owner": "Procurement",
+        "next_due": "2026-06-24",
+        "status": "In progress",
+        "blocker": "Factory inspection slot",
+        "completion": 72
+      },
+      {
+        "major_task": "Construction",
+        "owner": "Site",
+        "next_due": "2026-08-02",
+        "status": "In progress",
+        "blocker": "Shutdown window",
+        "completion": 56
+      },
+      {
+        "major_task": "Testing & Handover",
+        "owner": "QA/QC",
+        "next_due": "2026-08-15",
+        "status": "Planned",
+        "blocker": "None",
+        "completion": 24
+      }
+    ]
+  },
+  {
+    "id": "tuas-water",
+    "project_code": "25005",
+    "name": "25005 Tuas Water Plant",
+    "client": "Tuas Utilities",
+    "project_type": "Water Plant",
+    "location": "Tuas",
+    "owner": "Jason Lim",
+    "status": "On track",
+    "due": "2026-11-30",
+    "priority": "Medium",
+    "budget_m": 32.1,
+    "committed_m": 21.5,
+    "forecast_m": 31.6,
+    "overview": "Water plant package for process instrumentation, electrical installation, and staged commissioning.",
+    "tasks": [
+      {
+        "task": "Instrument index freeze",
+        "owner": "Design",
+        "due": "2026-06-08",
+        "status": "In progress",
+        "completion": 74,
+        "notes": ""
+      },
+      {
+        "task": "MCC panel procurement",
+        "owner": "Procurement",
+        "due": "2026-07-05",
+        "status": "In progress",
+        "completion": 55,
+        "notes": ""
+      },
+      {
+        "task": "Installation workfront readiness",
+        "owner": "Site",
+        "due": "2026-08-14",
+        "status": "Planned",
+        "completion": 26,
+        "notes": ""
+      }
+    ],
+    "major_tasks": [
+      {
+        "major_task": "Engineering Design",
+        "owner": "Jason Lim",
+        "next_due": "2026-06-20",
+        "status": "In progress",
+        "blocker": "Vendor datasheets",
+        "completion": 62
+      },
+      {
+        "major_task": "Procurement",
+        "owner": "Procurement",
+        "next_due": "2026-07-18",
+        "status": "In progress",
+        "blocker": "Panel lead time",
+        "completion": 55
+      },
+      {
+        "major_task": "Construction",
+        "owner": "Site",
+        "next_due": "2026-10-10",
+        "status": "Planned",
+        "blocker": "Civil handover",
+        "completion": 38
+      },
+      {
+        "major_task": "Commissioning",
+        "owner": "QA/QC",
+        "next_due": "2026-11-30",
+        "status": "Not started",
+        "blocker": "None",
+        "completion": 15
+      }
+    ]
+  },
+  {
+    "id": "pulau-brani",
+    "project_code": "25011",
+    "name": "25011 Pulau Brani T3",
+    "client": "Port Development Authority",
+    "project_type": "Terminal Works",
+    "location": "Pulau Brani",
+    "owner": "Wei Jun",
+    "status": "At risk",
+    "due": "2026-07-20",
+    "priority": "High",
+    "budget_m": 15.6,
+    "committed_m": 10.9,
+    "forecast_m": 16.4,
+    "overview": "Terminal T3 package tracking temporary power, site coordination, and phased installation access.",
+    "tasks": [
+      {
+        "task": "Access permit renewal",
+        "owner": "Site",
+        "due": "2026-05-30",
+        "status": "At risk",
+        "completion": 42,
+        "notes": "Authority response pending"
+      },
+      {
+        "task": "Temporary power layout",
+        "owner": "Design",
+        "due": "2026-06-07",
+        "status": "In progress",
+        "completion": 50,
+        "notes": ""
+      },
+      {
+        "task": "Material delivery sequence",
+        "owner": "Procurement",
+        "due": "2026-06-18",
+        "status": "Planned",
+        "completion": 22,
+        "notes": ""
+      }
+    ],
+    "major_tasks": [
+      {
+        "major_task": "Engineering Design",
+        "owner": "Wei Jun",
+        "next_due": "2026-06-09",
+        "status": "In progress",
+        "blocker": "Access constraints",
+        "completion": 58
+      },
+      {
+        "major_task": "Procurement",
+        "owner": "Procurement",
+        "next_due": "2026-06-18",
+        "status": "At risk",
+        "blocker": "Delivery sequence",
+        "completion": 45
+      },
+      {
+        "major_task": "Construction",
+        "owner": "Site",
+        "next_due": "2026-07-12",
+        "status": "At risk",
+        "blocker": "Permit renewal",
+        "completion": 37
+      },
+      {
+        "major_task": "Testing & Handover",
+        "owner": "QA/QC",
+        "next_due": "2026-07-20",
+        "status": "Planned",
+        "blocker": "None",
+        "completion": 12
+      }
+    ]
+  },
+  {
+    "id": "woodlands-temp",
+    "project_code": "24033",
+    "name": "24033 Woodlands Temp Fac.",
+    "client": "Woodlands Facilities",
+    "project_type": "Temporary Facility",
+    "location": "Woodlands",
+    "owner": "Sarah Ho",
+    "status": "Planning",
+    "due": "2026-09-10",
+    "priority": "Medium",
+    "budget_m": 9.8,
+    "committed_m": 3.2,
+    "forecast_m": 9.5,
+    "overview": "Temporary facility project covering utilities, modular works, and service tie-ins.",
+    "tasks": [
+      {
+        "task": "Basis of design approval",
+        "owner": "Design",
+        "due": "2026-06-05",
+        "status": "In progress",
+        "completion": 36,
+        "notes": ""
+      },
+      {
+        "task": "Long lead item list",
+        "owner": "Procurement",
+        "due": "2026-06-20",
+        "status": "Planned",
+        "completion": 18,
+        "notes": ""
+      },
+      {
+        "task": "Site logistics plan",
+        "owner": "Site",
+        "due": "2026-07-03",
+        "status": "Planned",
+        "completion": 10,
+        "notes": ""
+      }
+    ],
+    "major_tasks": [
+      {
+        "major_task": "Engineering Design",
+        "owner": "Sarah Ho",
+        "next_due": "2026-06-25",
+        "status": "In progress",
+        "blocker": "Client layout confirmation",
+        "completion": 38
+      },
+      {
+        "major_task": "Procurement",
+        "owner": "Procurement",
+        "next_due": "2026-07-18",
+        "status": "Planned",
+        "blocker": "None",
+        "completion": 20
+      },
+      {
+        "major_task": "Construction",
+        "owner": "Site",
+        "next_due": "2026-08-28",
+        "status": "Planned",
+        "blocker": "Civil readiness",
+        "completion": 8
+      },
+      {
+        "major_task": "Commissioning",
+        "owner": "QA/QC",
+        "next_due": "2026-09-10",
+        "status": "Not started",
+        "blocker": "None",
+        "completion": 0
+      }
+    ]
+  },
+  {
+    "id": "tuas-reclaim",
+    "project_code": "25008",
+    "name": "25008 Tuas South Reclaim",
+    "client": "Tuas Reclamation JV",
+    "project_type": "Reclamation",
+    "location": "Tuas South",
+    "owner": "Adrian Lee",
+    "status": "Planning",
+    "due": "2026-12-20",
+    "priority": "Low",
+    "budget_m": 16.7,
+    "committed_m": 4.8,
+    "forecast_m": 16.1,
+    "overview": "Early phase reclamation support package for temporary services, monitoring points, and site establishment.",
+    "tasks": [
+      {
+        "task": "Monitoring point schedule",
+        "owner": "Design",
+        "due": "2026-06-12",
+        "status": "Planned",
+        "completion": 14,
+        "notes": ""
+      },
+      {
+        "task": "Temporary service route",
+        "owner": "Site",
+        "due": "2026-06-28",
+        "status": "Planned",
+        "completion": 12,
+        "notes": ""
+      },
+      {
+        "task": "Procurement package split",
+        "owner": "Procurement",
+        "due": "2026-07-09",
+        "status": "Not started",
+        "completion": 5,
+        "notes": ""
+      }
+    ],
+    "major_tasks": [
+      {
+        "major_task": "Engineering Design",
+        "owner": "Adrian Lee",
+        "next_due": "2026-07-05",
+        "status": "Planned",
+        "blocker": "Survey data",
+        "completion": 22
+      },
+      {
+        "major_task": "Procurement",
+        "owner": "Procurement",
+        "next_due": "2026-08-02",
+        "status": "Not started",
+        "blocker": "None",
+        "completion": 10
+      },
+      {
+        "major_task": "Construction",
+        "owner": "Site",
+        "next_due": "2026-11-28",
+        "status": "Not started",
+        "blocker": "Site handover",
+        "completion": 4
+      },
+      {
+        "major_task": "Testing & Handover",
+        "owner": "QA/QC",
+        "next_due": "2026-12-20",
+        "status": "Not started",
+        "blocker": "None",
+        "completion": 0
+      }
+    ]
+  },
+  {
+    "id": "changi-east",
+    "project_code": "24019",
+    "name": "24019 Changi East PS",
+    "client": "Changi East Utilities",
+    "project_type": "Pumping Station",
+    "location": "Changi East",
+    "owner": "Marcus Chan",
+    "status": "Blocked",
+    "due": "2027-02-28",
+    "priority": "Low",
+    "budget_m": 11.5,
+    "committed_m": 5.9,
+    "forecast_m": 12.3,
+    "overview": "Pumping station project currently blocked by authority clearance and revised interface requirements.",
+    "tasks": [
+      {
+        "task": "Authority interface reply",
+        "owner": "PM",
+        "due": "2026-06-01",
+        "status": "Blocked",
+        "completion": 20,
+        "notes": "Waiting for authority"
+      },
+      {
+        "task": "Revised interface matrix",
+        "owner": "Design",
+        "due": "2026-06-16",
+        "status": "At risk",
+        "completion": 32,
+        "notes": ""
+      },
+      {
+        "task": "Procurement hold review",
+        "owner": "Procurement",
+        "due": "2026-06-30",
+        "status": "Planned",
+        "completion": 5,
+        "notes": ""
+      }
+    ],
+    "major_tasks": [
+      {
+        "major_task": "Engineering Design",
+        "owner": "Marcus Chan",
+        "next_due": "2026-06-20",
+        "status": "Blocked",
+        "blocker": "Authority response",
+        "completion": 28
+      },
+      {
+        "major_task": "Procurement",
+        "owner": "Procurement",
+        "next_due": "2026-08-18",
+        "status": "Blocked",
+        "blocker": "Design hold",
+        "completion": 8
+      },
+      {
+        "major_task": "Construction",
+        "owner": "Site",
+        "next_due": "2027-01-10",
+        "status": "Not started",
+        "blocker": "Authority clearance",
+        "completion": 0
+      },
+      {
+        "major_task": "Testing & Handover",
+        "owner": "QA/QC",
+        "next_due": "2027-02-28",
+        "status": "Not started",
+        "blocker": "None",
+        "completion": 0
+      }
+    ]
+  },
+  {
+    "id": "senoko-energy",
+    "project_code": "25027",
+    "name": "25027 Senoko Energy Upgrade",
+    "client": "Senoko Energy",
+    "project_type": "Energy Upgrade",
+    "location": "Senoko",
+    "owner": "Priya Nair",
+    "status": "On track",
+    "due": "2026-10-15",
+    "priority": "High",
+    "budget_m": 28.4,
+    "committed_m": 18.6,
+    "forecast_m": 27.9,
+    "overview": "Energy upgrade scope for power distribution, monitoring systems, and phased energization.",
+    "tasks": [
+      {
+        "task": "Single line diagram approval",
+        "owner": "Design",
+        "due": "2026-06-11",
+        "status": "Done",
+        "completion": 100,
+        "notes": ""
+      },
+      {
+        "task": "Monitoring cabinet build",
+        "owner": "Procurement",
+        "due": "2026-07-02",
+        "status": "In progress",
+        "completion": 63,
+        "notes": ""
+      },
+      {
+        "task": "Energization method statement",
+        "owner": "QA/QC",
+        "due": "2026-08-01",
+        "status": "In progress",
+        "completion": 41,
+        "notes": ""
+      }
+    ],
+    "major_tasks": [
+      {
+        "major_task": "Engineering Design",
+        "owner": "Priya Nair",
+        "next_due": "2026-06-18",
+        "status": "In progress",
+        "blocker": "None",
+        "completion": 82
+      },
+      {
+        "major_task": "Procurement",
+        "owner": "Procurement",
+        "next_due": "2026-07-18",
+        "status": "In progress",
+        "blocker": "Cabinet FAT",
+        "completion": 60
+      },
+      {
+        "major_task": "Construction",
+        "owner": "Site",
+        "next_due": "2026-09-22",
+        "status": "Planned",
+        "blocker": "Shutdown booking",
+        "completion": 34
+      },
+      {
+        "major_task": "Commissioning",
+        "owner": "QA/QC",
+        "next_due": "2026-10-15",
+        "status": "Planned",
+        "blocker": "None",
+        "completion": 12
+      }
+    ]
+  },
+  {
+    "id": "kranji-pumping",
+    "project_code": "24062",
+    "name": "24062 Kranji Pumping Station",
+    "client": "Kranji Water Services",
+    "project_type": "Pumping Station",
+    "location": "Kranji",
+    "owner": "Daniel Koh",
+    "status": "At risk",
+    "due": "2026-09-25",
+    "priority": "Medium",
+    "budget_m": 13.9,
+    "committed_m": 9.7,
+    "forecast_m": 14.8,
+    "overview": "Pumping station upgrade with procurement pressure on pumps, valves, and control panels.",
+    "tasks": [
+      {
+        "task": "Pump vendor clarification",
+        "owner": "Procurement",
+        "due": "2026-06-03",
+        "status": "At risk",
+        "completion": 48,
+        "notes": "Awaiting confirmation"
+      },
+      {
+        "task": "Valve schedule update",
+        "owner": "Design",
+        "due": "2026-06-17",
+        "status": "In progress",
+        "completion": 57,
+        "notes": ""
+      },
+      {
+        "task": "Control panel interface review",
+        "owner": "Controls",
+        "due": "2026-07-04",
+        "status": "Planned",
+        "completion": 25,
+        "notes": ""
+      }
+    ],
+    "major_tasks": [
+      {
+        "major_task": "Engineering Design",
+        "owner": "Daniel Koh",
+        "next_due": "2026-06-22",
+        "status": "In progress",
+        "blocker": "Vendor clarification",
+        "completion": 60
+      },
+      {
+        "major_task": "Procurement",
+        "owner": "Procurement",
+        "next_due": "2026-07-16",
+        "status": "At risk",
+        "blocker": "Pump lead time",
+        "completion": 44
+      },
+      {
+        "major_task": "Construction",
+        "owner": "Site",
+        "next_due": "2026-09-05",
+        "status": "Planned",
+        "blocker": "Equipment delivery",
+        "completion": 18
+      },
+      {
+        "major_task": "Testing & Handover",
+        "owner": "QA/QC",
+        "next_due": "2026-09-25",
+        "status": "Not started",
+        "blocker": "None",
+        "completion": 4
+      }
+    ]
+  },
+  {
+    "id": "marina-south",
+    "project_code": "25036",
+    "name": "25036 Marina South Link",
+    "client": "Marina South Development",
+    "project_type": "Infrastructure Link",
+    "location": "Marina South",
+    "owner": "Rachel Lee",
+    "status": "Planning",
+    "due": "2026-12-05",
+    "priority": "Medium",
+    "budget_m": 21.6,
+    "committed_m": 7.4,
+    "forecast_m": 21.1,
+    "overview": "Infrastructure link package for service coordination, staged drawings, and early procurement planning.",
+    "tasks": [
+      {
+        "task": "Service corridor coordination",
+        "owner": "Design",
+        "due": "2026-06-13",
+        "status": "In progress",
+        "completion": 34,
+        "notes": ""
+      },
+      {
+        "task": "Interface workshop minutes",
+        "owner": "PM",
+        "due": "2026-06-21",
+        "status": "Planned",
+        "completion": 20,
+        "notes": ""
+      },
+      {
+        "task": "Procurement strategy",
+        "owner": "Procurement",
+        "due": "2026-07-08",
+        "status": "Planned",
+        "completion": 15,
+        "notes": ""
+      }
+    ],
+    "major_tasks": [
+      {
+        "major_task": "Engineering Design",
+        "owner": "Rachel Lee",
+        "next_due": "2026-07-01",
+        "status": "In progress",
+        "blocker": "Interface confirmation",
+        "completion": 42
+      },
+      {
+        "major_task": "Procurement",
+        "owner": "Procurement",
+        "next_due": "2026-08-08",
+        "status": "Planned",
+        "blocker": "None",
+        "completion": 18
+      },
+      {
+        "major_task": "Construction",
+        "owner": "Site",
+        "next_due": "2026-11-20",
+        "status": "Not started",
+        "blocker": "Site possession",
+        "completion": 4
+      },
+      {
+        "major_task": "Testing & Handover",
+        "owner": "QA/QC",
+        "next_due": "2026-12-05",
+        "status": "Not started",
+        "blocker": "None",
+        "completion": 0
+      }
+    ]
+  }
+]

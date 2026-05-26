@@ -1,17 +1,19 @@
 from __future__ import annotations
 
-import base64
 import json
 import os
 from datetime import date
 from pathlib import Path
-from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+
+from twilio.rest import Client
 
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_PATH = BASE_DIR / "project_data.json"
 SENT_LOG_PATH = BASE_DIR / "whatsapp_sent_log.json"
+DEFAULT_ACCOUNT_SID = "ACa827c9e76dad10649ffef72e601ce887"
+DEFAULT_WHATSAPP_FROM = "+14155238886"
+DEFAULT_CONTENT_SID = "HXb5b62575e6e4ff6129ad7c8efe1f983e"
 
 
 def load_json(path: Path, fallback):
@@ -63,6 +65,10 @@ def due_messages(projects: list[dict], days_ahead: int = 0, include_done: bool =
                 {
                     "key": f"{project.get('id')}|task|{index}|{due}",
                     "to": phone,
+                    "project": project.get("name", ""),
+                    "item": task.get("task", ""),
+                    "due": due,
+                    "due_text": due_label(due),
                     "body": (
                         f"Project reminder: {project.get('name', '')}\n"
                         f"Task: {task.get('task', '')}\n"
@@ -86,6 +92,10 @@ def due_messages(projects: list[dict], days_ahead: int = 0, include_done: bool =
                 {
                     "key": f"{project.get('id')}|major|{index}|{due}",
                     "to": phone,
+                    "project": project.get("name", ""),
+                    "item": task.get("major_task", ""),
+                    "due": due,
+                    "due_text": due_label(due),
                     "body": (
                         f"Project reminder: {project.get('name', '')}\n"
                         f"Major task: {task.get('major_task', '')}\n"
@@ -100,33 +110,26 @@ def due_messages(projects: list[dict], days_ahead: int = 0, include_done: bool =
     return messages
 
 
-def twilio_send(to_phone: str, body: str) -> str:
-    account_sid = os.environ.get("TWILIO_ACCOUNT_SID", "")
+def content_variables(message: dict) -> str:
+    return json.dumps({"1": message["due"], "2": message["item"]})
+
+
+def twilio_send(message: dict) -> str:
+    account_sid = os.environ.get("TWILIO_ACCOUNT_SID", DEFAULT_ACCOUNT_SID)
     auth_token = os.environ.get("TWILIO_AUTH_TOKEN", "")
-    from_phone = os.environ.get("TWILIO_WHATSAPP_FROM", "")
+    from_phone = os.environ.get("TWILIO_WHATSAPP_FROM", DEFAULT_WHATSAPP_FROM)
+    content_sid = os.environ.get("TWILIO_CONTENT_SID", DEFAULT_CONTENT_SID)
     if not account_sid or not auth_token or not from_phone:
         raise RuntimeError("Missing TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, or TWILIO_WHATSAPP_FROM.")
 
-    payload = urlencode(
-        {
-            "From": f"whatsapp:{from_phone}",
-            "To": f"whatsapp:+{to_phone}",
-            "Body": body,
-        }
-    ).encode("utf-8")
-    auth = base64.b64encode(f"{account_sid}:{auth_token}".encode("utf-8")).decode("ascii")
-    request = Request(
-        f"https://api.twilio.com/2010-04-01/Accounts/{account_sid}/Messages.json",
-        data=payload,
-        headers={
-            "Authorization": f"Basic {auth}",
-            "Content-Type": "application/x-www-form-urlencoded",
-        },
-        method="POST",
+    client = Client(account_sid, auth_token)
+    sent_message = client.messages.create(
+        from_=f"whatsapp:{from_phone}",
+        content_sid=content_sid,
+        content_variables=content_variables(message),
+        to=f"whatsapp:+{message['to']}",
     )
-    with urlopen(request, timeout=30) as response:
-        data = json.loads(response.read().decode("utf-8"))
-    return data.get("sid", "")
+    return sent_message.sid
 
 
 def main() -> None:
@@ -142,7 +145,7 @@ def main() -> None:
         if message["key"] in sent_today:
             skipped_count += 1
             continue
-        sid = twilio_send(message["to"], message["body"])
+        sid = twilio_send(message)
         sent_today.add(message["key"])
         sent_count += 1
         print(f"Sent {message['key']} to +{message['to']} ({sid})")
