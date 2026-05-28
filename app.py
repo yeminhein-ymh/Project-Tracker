@@ -17,9 +17,13 @@ import streamlit as st
 from twilio.rest import Client
 
 
-DATA_PATH = Path(__file__).with_name("project_data.json")
-USERS_PATH = Path(__file__).with_name("users.json")
-USER_DATA_DIR = Path(__file__).with_name("user_data")
+BASE_DIR = Path(__file__).resolve().parent
+DATA_PATH = BASE_DIR / "project_data.json"
+APP_STORAGE_DIR = BASE_DIR / "app_storage"
+USERS_PATH = APP_STORAGE_DIR / "users.json"
+USER_DATA_DIR = APP_STORAGE_DIR / "user_data"
+LEGACY_USERS_PATH = BASE_DIR / "users.json"
+LEGACY_USER_DATA_DIR = BASE_DIR / "user_data"
 PROJECT_STATUSES = ["On track", "At risk", "Blocked", "Completed", "Planning"]
 TASK_STATUSES = ["Done", "In progress", "At risk", "Blocked", "Planned", "Not started"]
 PRIORITIES = ["High", "Medium", "Low"]
@@ -38,6 +42,11 @@ STATUS_STYLES = {
 
 
 def load_users() -> dict:
+    APP_STORAGE_DIR.mkdir(exist_ok=True)
+    if not USERS_PATH.exists() and LEGACY_USERS_PATH.exists():
+        with LEGACY_USERS_PATH.open("r", encoding="utf-8") as file:
+            legacy_users = json.load(file)
+        save_users(legacy_users)
     if not USERS_PATH.exists():
         return {}
     with USERS_PATH.open("r", encoding="utf-8") as file:
@@ -45,6 +54,7 @@ def load_users() -> dict:
 
 
 def save_users(users: dict) -> None:
+    APP_STORAGE_DIR.mkdir(exist_ok=True)
     with USERS_PATH.open("w", encoding="utf-8") as file:
         json.dump(users, file, indent=2)
 
@@ -55,8 +65,16 @@ def user_storage_key(email: str) -> str:
 
 
 def user_projects_path(email: str) -> Path:
-    USER_DATA_DIR.mkdir(exist_ok=True)
-    return USER_DATA_DIR / f"{user_storage_key(email)}_projects.json"
+    USER_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    key = user_storage_key(email)
+    path = USER_DATA_DIR / f"{key}_projects.json"
+    legacy_path = LEGACY_USER_DATA_DIR / f"{key}_projects.json"
+    if not path.exists() and legacy_path.exists():
+        with legacy_path.open("r", encoding="utf-8") as file:
+            projects = json.load(file)
+        with path.open("w", encoding="utf-8") as file:
+            json.dump(projects, file, indent=2)
+    return path
 
 
 def normalize_email(email: str) -> str:
@@ -102,6 +120,7 @@ def create_user(email: str, display_name: str, password: str) -> tuple[bool, str
         **hash_password(password),
     }
     save_users(users)
+    load_projects(normalized)
     return True, "User registered successfully. You can log in now."
 
 
@@ -131,6 +150,14 @@ def render_auth_page() -> bool:
     st.markdown('<div class="auth-panel">', unsafe_allow_html=True)
     st.title("Project Tracker Login")
     st.caption("Register or sign in to access the project dashboard.")
+    with st.expander("Storage status"):
+        st.write(f"Users file: `{USERS_PATH}`")
+        st.write(f"Users saved: `{len(load_users())}`")
+        st.write(f"Per-user data folder: `{USER_DATA_DIR}`")
+        st.caption(
+            "If this is running on Streamlit Cloud, local JSON files can be reset when the app is redeployed or restarted. "
+            "For permanent cloud login/data storage, connect a database such as Supabase or Postgres."
+        )
 
     if users_exist:
         login_tab, register_tab = st.tabs(["Login", "Register"])
