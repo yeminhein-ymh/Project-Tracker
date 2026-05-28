@@ -19,6 +19,7 @@ from twilio.rest import Client
 
 DATA_PATH = Path(__file__).with_name("project_data.json")
 USERS_PATH = Path(__file__).with_name("users.json")
+USER_DATA_DIR = Path(__file__).with_name("user_data")
 PROJECT_STATUSES = ["On track", "At risk", "Blocked", "Completed", "Planning"]
 TASK_STATUSES = ["Done", "In progress", "At risk", "Blocked", "Planned", "Not started"]
 PRIORITIES = ["High", "Medium", "Low"]
@@ -46,6 +47,16 @@ def load_users() -> dict:
 def save_users(users: dict) -> None:
     with USERS_PATH.open("w", encoding="utf-8") as file:
         json.dump(users, file, indent=2)
+
+
+def user_storage_key(email: str) -> str:
+    normalized = normalize_email(email)
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:16]
+
+
+def user_projects_path(email: str) -> Path:
+    USER_DATA_DIR.mkdir(exist_ok=True)
+    return USER_DATA_DIR / f"{user_storage_key(email)}_projects.json"
 
 
 def normalize_email(email: str) -> str:
@@ -246,24 +257,52 @@ def seed_data() -> list[dict]:
     ]
 
 
-def load_projects() -> list[dict]:
+def load_template_projects() -> list[dict]:
     if not DATA_PATH.exists():
-        save_projects(seed_data())
+        with DATA_PATH.open("w", encoding="utf-8") as file:
+            json.dump(seed_data(), file, indent=2)
     with DATA_PATH.open("r", encoding="utf-8") as file:
         return json.load(file)
 
 
-def save_projects(projects: list[dict]) -> None:
-    with DATA_PATH.open("w", encoding="utf-8") as file:
+def load_projects(email: str | None = None) -> list[dict]:
+    if not email:
+        return load_template_projects()
+
+    path = user_projects_path(email)
+    if not path.exists():
+        with path.open("w", encoding="utf-8") as file:
+            json.dump(load_template_projects(), file, indent=2)
+    with path.open("r", encoding="utf-8") as file:
+        return json.load(file)
+
+
+def save_projects(projects: list[dict], email: str | None = None) -> None:
+    path = user_projects_path(email or st.session_state.get("email", "")) if (email or st.session_state.get("email")) else DATA_PATH
+    path.parent.mkdir(exist_ok=True)
+    with path.open("w", encoding="utf-8") as file:
         json.dump(projects, file, indent=2)
 
 
 def ensure_state() -> None:
-    data_mtime = DATA_PATH.stat().st_mtime if DATA_PATH.exists() else 0
-    if "projects" not in st.session_state or st.session_state.get("data_mtime") != data_mtime:
-        st.session_state.projects = load_projects()
-        st.session_state.data_mtime = DATA_PATH.stat().st_mtime if DATA_PATH.exists() else data_mtime
-    if "selected_project_id" not in st.session_state and st.session_state.projects:
+    email = st.session_state.get("email", "")
+    data_path = user_projects_path(email) if email else DATA_PATH
+    if not data_path.exists():
+        load_projects(email)
+    data_mtime = data_path.stat().st_mtime if data_path.exists() else 0
+    if (
+        "projects" not in st.session_state
+        or st.session_state.get("data_mtime") != data_mtime
+        or st.session_state.get("data_path") != str(data_path)
+    ):
+        st.session_state.projects = load_projects(email)
+        st.session_state.data_mtime = data_path.stat().st_mtime if data_path.exists() else data_mtime
+        st.session_state.data_path = str(data_path)
+    project_ids = {project.get("id") for project in st.session_state.projects}
+    if (
+        "selected_project_id" not in st.session_state
+        or st.session_state.get("selected_project_id") not in project_ids
+    ) and st.session_state.projects:
         st.session_state.selected_project_id = st.session_state.projects[0]["id"]
 
 
@@ -702,6 +741,7 @@ def render_sidebar() -> list[dict]:
     st.sidebar.caption("Editable Streamlit workspace")
     signed_in_label = st.session_state.get("display_name") or st.session_state.get("email") or "User"
     st.sidebar.success(f"Signed in as {signed_in_label}")
+    st.sidebar.caption(f"Data file: {Path(st.session_state.get('data_path', '')).name if st.session_state.get('data_path') else 'loading...'}")
     if st.sidebar.button("Logout"):
         logout_user()
 
@@ -992,10 +1032,12 @@ def render_add_project() -> None:
 
 def render_data_tools() -> None:
     st.subheader("Data Tools")
+    st.caption("These tools affect only the currently signed-in user's project data.")
+    st.code(st.session_state.get("data_path", ""), language="text")
     st.download_button(
-        "Download project_data.json",
+        "Download my project data",
         data=json.dumps(st.session_state.projects, indent=2),
-        file_name="project_data.json",
+        file_name=f"{user_storage_key(st.session_state.get('email', 'user'))}_projects.json",
         mime="application/json",
     )
     uploaded = st.file_uploader("Replace data from JSON", type=["json"])
@@ -1009,10 +1051,10 @@ def render_data_tools() -> None:
             st.session_state.selected_project_id = imported[0]["id"]
         save_and_refresh("Imported project data.")
 
-    if st.button("Reset to sample data"):
-        st.session_state.projects = deepcopy(seed_data())
+    if st.button("Reset my data to template"):
+        st.session_state.projects = deepcopy(load_template_projects())
         st.session_state.selected_project_id = st.session_state.projects[0]["id"]
-        save_and_refresh("Sample data restored.")
+        save_and_refresh("Your project data was reset to the template.")
 
 
 def render_editor(selected: dict) -> None:

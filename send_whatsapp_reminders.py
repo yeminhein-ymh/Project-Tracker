@@ -10,6 +10,7 @@ from twilio.rest import Client
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_PATH = BASE_DIR / "project_data.json"
+USER_DATA_DIR = BASE_DIR / "user_data"
 SENT_LOG_PATH = BASE_DIR / "whatsapp_sent_log.json"
 DEFAULT_ACCOUNT_SID = "ACa827c9e76dad10649ffef72e601ce887"
 DEFAULT_WHATSAPP_FROM = "+14155238886"
@@ -110,6 +111,15 @@ def due_messages(projects: list[dict], days_ahead: int = 0, include_done: bool =
     return messages
 
 
+def project_data_sources() -> list[Path]:
+    sources = []
+    if USER_DATA_DIR.exists():
+        sources.extend(sorted(USER_DATA_DIR.glob("*_projects.json")))
+    if not sources and DATA_PATH.exists():
+        sources.append(DATA_PATH)
+    return sources
+
+
 def content_variables(message: dict) -> str:
     return json.dumps({"1": message["due"], "2": message["item"]})
 
@@ -133,12 +143,17 @@ def twilio_send(message: dict) -> str:
 
 
 def main() -> None:
-    projects = load_json(DATA_PATH, [])
     sent_log = load_json(SENT_LOG_PATH, {})
     today_key = str(date.today())
     sent_today = set(sent_log.get(today_key, []))
 
-    messages = due_messages(projects, days_ahead=0, include_done=False)
+    messages = []
+    for source in project_data_sources():
+        projects = load_json(source, [])
+        for message in due_messages(projects, days_ahead=0, include_done=False):
+            message["key"] = f"{source.stem}|{message['key']}"
+            messages.append(message)
+
     sent_count = 0
     skipped_count = 0
     for message in messages:
